@@ -1291,6 +1291,8 @@ export function TimelineWorkspace({
                     }
                   } else if (isCorrect) {
                     soundService.playCorrect()
+                  } else {
+                    soundService.playIncorrect()
                   }
                 }
 
@@ -1443,6 +1445,7 @@ export function TimelineWorkspace({
                             <button
                               onClick={handleAnswerSubmit}
                               disabled={selectedOption === null}
+                              data-no-click-sound="true"
                               className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm disabled:opacity-40 disabled:cursor-not-allowed shadow-xs transition cursor-pointer"
                             >
                               Kirim Jawaban

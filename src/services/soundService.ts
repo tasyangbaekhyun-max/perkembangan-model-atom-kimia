@@ -1,10 +1,11 @@
 /**
  * SERVICE EFEK SUARA INTERAKTIF (WEB AUDIO API)
  * Menghasilkan efek suara langsung di browser tanpa ketergantungan file eksternal:
- * - Suara klik taktil yang halus pada setiap interaksi tombol/elemen
+ * - Suara klik taktil yang jernih pada setiap interaksi tombol/elemen (Click Sound Effect)
+ * - Suara "Chime" lonceng harmonik berkilau saat jawaban kuis benar
+ * - Suara "Incorrect" bernada turun lembut saat jawaban kuis salah
  * - Suara "cling!" berkilau saat XP tercapai / poin eksplorasi bertambah
  * - Suara fanfare spesial saat menuntaskan 1 model atom penuh atau mencapai 600 XP maksimal
- * - Suara positif ringan saat menjawab soal kuis/refleksi dengan benar
  */
 
 const SOUND_PREF_KEY = 'atomlab_sound_enabled'
@@ -23,6 +24,7 @@ class SoundService {
   private listenerInitialized: boolean = false
   private lastClickTimestamp: number = 0
   private lastXpTimestamp: number = 0
+  private lastFeedbackTimestamp: number = 0
 
   constructor() {
     this.enabled = this.loadPreference()
@@ -88,7 +90,7 @@ class SoundService {
   }
 
   /**
-   * Mendapatkan dan mengaktifkan AudioContext secara aman (memenuhi autoplay policy browser)
+   * Mendapatkan AudioContext secara aman
    */
   private getAudioContext(): AudioContext | null {
     if (typeof window === 'undefined') return null
@@ -101,16 +103,39 @@ class SoundService {
         this.audioCtx = new AudioCtxClass()
       }
 
-      if (this.audioCtx.state === 'suspended') {
-        void this.audioCtx.resume().catch(() => {
-          // Abaikan jika belum ada user gesture
-        })
-      }
-
       return this.audioCtx
     } catch {
       return null
     }
+  }
+
+  /**
+   * Memastikan AudioContext aktif (resume jika masih suspended) sebelum menjadwalkan audio
+   */
+  private withAudioContext(fn: (ctx: AudioContext) => void, allowWhenDisabled = false): void {
+    const ctx = this.getAudioContext()
+    if (!ctx) return
+
+    const runSafely = () => {
+      if (!allowWhenDisabled && !this.enabled) return
+      try {
+        fn(ctx)
+      } catch {
+        // Abaikan jika Web Audio gagal
+      }
+    }
+
+    if (ctx.state === 'suspended') {
+      void ctx
+        .resume()
+        .then(runSafely)
+        .catch(() => {
+          // Abaikan jika belum ada user gesture
+        })
+      return
+    }
+
+    runSafely()
   }
 
   /**
@@ -123,7 +148,12 @@ class SoundService {
     // Buka kunci AudioContext seawal mungkin pada gesture pertama
     const unlockAudio = () => {
       if (!this.enabled) return
-      this.getAudioContext()
+      const ctx = this.getAudioContext()
+      if (ctx && ctx.state === 'suspended') {
+        void ctx.resume().catch(() => {
+          // Abaikan jika belum diizinkan
+        })
+      }
     }
 
     document.addEventListener('pointerdown', unlockAudio, { capture: true, passive: true })
@@ -137,12 +167,12 @@ class SoundService {
         const target = event.target instanceof Element ? event.target : null
         if (!target) return
 
-        // Lewati jika elemen secara eksplisit menonaktifkan suara klik (misal tombol mute)
+        // Lewati jika elemen secara eksplisit menonaktifkan suara klik (misal tombol mute / kirim jawaban kuis)
         if (target.closest('[data-no-click-sound="true"]')) return
 
         // Cek apakah target adalah elemen interaktif atau berada di dalam elemen interaktif
         const interactiveEl = target.closest(
-          'button, a, [role="button"], input, select, textarea, summary, label, [tabindex]:not([tabindex="-1"]), .cursor-pointer, canvas, [data-sound-click="true"]'
+          'button, a, [role="button"], input, select, textarea, summary, label, [tabindex]:not([tabindex="-1"]), [draggable="true"], .cursor-pointer, .cursor-grab, canvas, [data-sound-click="true"]'
         )
         if (!interactiveEl) return
 
@@ -161,60 +191,57 @@ class SoundService {
   }
 
   /**
-   * Efek suara klik UI yang halus, responsif, dan menyenangkan (tactile pop)
+   * Efek suara klik UI yang jernih, halus, dan responsif (tactile pop click)
    */
   public playClick(force = false): void {
     if (!force && !this.enabled) return
 
     const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now()
-    // Cegah suara ganda bila event terpicu berdekatan (< 35ms) atau baru saja memutar suara XP
+    // Cegah suara ganda bila event terpicu berdekatan (< 35ms) atau baru saja memutar suara XP / feedback kuis
     if (nowMs - this.lastClickTimestamp < 35) return
     if (nowMs - this.lastXpTimestamp < 60) return
+    if (nowMs - this.lastFeedbackTimestamp < 80) return
     this.lastClickTimestamp = nowMs
 
-    const ctx = this.getAudioContext()
-    if (!ctx) return
-
-    try {
+    this.withAudioContext((ctx) => {
       const t = ctx.currentTime
 
-      // Nada dasar klik (sapuan cepat 720 Hz -> 260 Hz)
+      // Nada dasar klik taktil (sapuan cepat 880 Hz -> 300 Hz)
       const osc = ctx.createOscillator()
       const gain = ctx.createGain()
       osc.type = 'triangle'
-      osc.frequency.setValueAtTime(720, t)
-      osc.frequency.exponentialRampToValueAtTime(260, t + 0.038)
+      osc.frequency.setValueAtTime(880, t)
+      osc.frequency.exponentialRampToValueAtTime(300, t + 0.036)
 
       gain.gain.setValueAtTime(0.001, t)
-      gain.gain.linearRampToValueAtTime(0.075, t + 0.004)
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.042)
+      gain.gain.linearRampToValueAtTime(0.15, t + 0.004)
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.044)
 
       osc.connect(gain)
       gain.connect(ctx.destination)
       osc.start(t)
-      osc.stop(t + 0.045)
+      osc.stop(t + 0.048)
 
-      // Aksen ketukan renyah singkat (1450 Hz)
+      // Aksen ketukan renyah singkat (1700 Hz -> 950 Hz)
       const snapOsc = ctx.createOscillator()
       const snapGain = ctx.createGain()
       snapOsc.type = 'sine'
-      snapOsc.frequency.setValueAtTime(1450, t)
-      snapOsc.frequency.exponentialRampToValueAtTime(900, t + 0.015)
+      snapOsc.frequency.setValueAtTime(1700, t)
+      snapOsc.frequency.exponentialRampToValueAtTime(950, t + 0.014)
 
-      snapGain.gain.setValueAtTime(0.03, t)
+      snapGain.gain.setValueAtTime(0.001, t)
+      snapGain.gain.linearRampToValueAtTime(0.065, t + 0.002)
       snapGain.gain.exponentialRampToValueAtTime(0.001, t + 0.018)
 
       snapOsc.connect(snapGain)
       snapGain.connect(ctx.destination)
       snapOsc.start(t)
-      snapOsc.stop(t + 0.02)
-    } catch {
-      // Abaikan jika Web Audio gagal
-    }
+      snapOsc.stop(t + 0.022)
+    }, force)
   }
 
   /**
-   * Membunyikan satu nada lonceng harmonik berkilau ("cling")
+   * Membunyikan satu nada lonceng harmonik berkilau ("chime / cling")
    */
   private scheduleBellNote(
     ctx: AudioContext,
@@ -238,7 +265,7 @@ class SoundService {
     fundamental.start(startTime)
     fundamental.stop(startTime + duration + 0.02)
 
-    // Overtone oktaf (2x frekuensi) untuk kilau metalik "cling!"
+    // Overtone oktaf (2x frekuensi) untuk kilau metalik "chime!"
     const harmonic2 = ctx.createOscillator()
     const harm2Gain = ctx.createGain()
     harmonic2.type = 'sine'
@@ -270,6 +297,56 @@ class SoundService {
   }
 
   /**
+   * Membunyikan satu nada lembut untuk efek suara jawaban salah ("tet-tot")
+   */
+  private scheduleErrorNote(
+    ctx: AudioContext,
+    startTime: number,
+    freqStart: number,
+    freqEnd: number,
+    duration: number,
+    volume: number
+  ): void {
+    // Filter lowpass agar karakter sawtooth tetap hangat & ramah telinga
+    const filter = ctx.createBiquadFilter()
+    filter.type = 'lowpass'
+    filter.frequency.setValueAtTime(780, startTime)
+    filter.connect(ctx.destination)
+
+    // Nada utama (triangle)
+    const mainOsc = ctx.createOscillator()
+    const mainGain = ctx.createGain()
+    mainOsc.type = 'triangle'
+    mainOsc.frequency.setValueAtTime(freqStart, startTime)
+    mainOsc.frequency.exponentialRampToValueAtTime(freqEnd, startTime + duration)
+
+    mainGain.gain.setValueAtTime(0.001, startTime)
+    mainGain.gain.linearRampToValueAtTime(volume, startTime + 0.012)
+    mainGain.gain.exponentialRampToValueAtTime(0.0008, startTime + duration)
+
+    mainOsc.connect(mainGain)
+    mainGain.connect(ctx.destination)
+    mainOsc.start(startTime)
+    mainOsc.stop(startTime + duration + 0.02)
+
+    // Layer tekstur buzz lembut (sawtooth terfilter)
+    const buzzOsc = ctx.createOscillator()
+    const buzzGain = ctx.createGain()
+    buzzOsc.type = 'sawtooth'
+    buzzOsc.frequency.setValueAtTime(freqStart, startTime)
+    buzzOsc.frequency.exponentialRampToValueAtTime(freqEnd, startTime + duration)
+
+    buzzGain.gain.setValueAtTime(0.001, startTime)
+    buzzGain.gain.linearRampToValueAtTime(volume * 0.32, startTime + 0.012)
+    buzzGain.gain.exponentialRampToValueAtTime(0.0008, startTime + duration)
+
+    buzzOsc.connect(buzzGain)
+    buzzGain.connect(filter)
+    buzzOsc.start(startTime)
+    buzzOsc.stop(startTime + duration + 0.02)
+  }
+
+  /**
    * Efek suara "Cling!" berkilau saat siswa mendapatkan XP atau mencapai target belajar
    */
   public playXpCling(options?: XpSoundOptions): void {
@@ -278,10 +355,7 @@ class SoundService {
     const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now()
     this.lastXpTimestamp = nowMs
 
-    const ctx = this.getAudioContext()
-    if (!ctx) return
-
-    try {
+    this.withAudioContext((ctx) => {
       const t = ctx.currentTime
 
       if (options?.isMaxXP) {
@@ -302,13 +376,11 @@ class SoundService {
         this.scheduleBellNote(ctx, t, 987.77, 0.22, 0.12)
         this.scheduleBellNote(ctx, t + 0.065, 1318.51, 0.52, 0.15)
       }
-    } catch {
-      // Abaikan jika Web Audio gagal
-    }
+    })
   }
 
   /**
-   * Efek suara ringan & ceria saat menjawab soal kuis dengan benar
+   * Efek suara Chime lonceng harmonik berkilau saat menjawab soal kuis dengan benar
    */
   public playCorrect(): void {
     if (!this.enabled) return
@@ -316,17 +388,34 @@ class SoundService {
     const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now()
     // Jangan tumpang tindih jika XP cling baru saja berbunyi
     if (nowMs - this.lastXpTimestamp < 120) return
+    this.lastFeedbackTimestamp = nowMs
 
-    const ctx = this.getAudioContext()
-    if (!ctx) return
-
-    try {
+    this.withAudioContext((ctx) => {
       const t = ctx.currentTime
-      this.scheduleBellNote(ctx, t, 659.25, 0.18, 0.09) // E5
-      this.scheduleBellNote(ctx, t + 0.07, 880.0, 0.32, 0.11) // A5
-    } catch {
-      // Abaikan jika Web Audio gagal
-    }
+      // Chime mayor naik yang jernih & ceria (C5 -> E5 -> G5 -> C6)
+      this.scheduleBellNote(ctx, t, 523.25, 0.22, 0.12)
+      this.scheduleBellNote(ctx, t + 0.065, 659.25, 0.28, 0.13)
+      this.scheduleBellNote(ctx, t + 0.13, 783.99, 0.36, 0.14)
+      this.scheduleBellNote(ctx, t + 0.195, 1046.5, 0.58, 0.17)
+    })
+  }
+
+  /**
+   * Efek suara bernada turun lembut saat menjawab soal kuis dengan salah (Incorrect Sound Effect)
+   */
+  public playIncorrect(): void {
+    if (!this.enabled) return
+
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now()
+    if (nowMs - this.lastXpTimestamp < 120) return
+    this.lastFeedbackTimestamp = nowMs
+
+    this.withAudioContext((ctx) => {
+      const t = ctx.currentTime
+      // Dua nada turun lembut (Eb4 -> D4, lalu Bb3 -> F#3)
+      this.scheduleErrorNote(ctx, t, 311.13, 293.66, 0.13, 0.15)
+      this.scheduleErrorNote(ctx, t + 0.12, 233.08, 185.0, 0.26, 0.17)
+    })
   }
 }
 

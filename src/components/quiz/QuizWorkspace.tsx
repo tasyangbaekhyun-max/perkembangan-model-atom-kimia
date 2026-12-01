@@ -271,6 +271,8 @@ export function QuizWorkspace({ onBackToHome, embedded = false, onOpenGoogleLogi
       } else {
         soundService.playCorrect()
       }
+    } else {
+      soundService.playIncorrect()
     }
 
     updateSession((prev) => {
@@ -1639,6 +1641,7 @@ export function QuizWorkspace({ onBackToHome, embedded = false, onOpenGoogleLogi
               <button
                 onClick={handleCheckAnswer}
                 disabled={!hasSelectedAnswer() || isQuestionFrozen}
+                data-no-click-sound="true"
                 className={`w-full sm:w-auto px-6 py-2.5 rounded-xl text-xs font-black transition flex items-center justify-center gap-2 shadow-md ${
                   hasSelectedAnswer() && !isQuestionFrozen
                     ? 'bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 hover:brightness-105 text-white shadow-indigo-500/25 cursor-pointer'
