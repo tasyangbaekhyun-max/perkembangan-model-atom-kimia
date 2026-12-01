@@ -33,6 +33,7 @@ import {
 } from 'lucide-react'
 import type { AtomModel, ReferenceItem } from '../../types/atom'
 import { ATOM_MODELS } from '../../data/atomModels'
+import { RepresentationVisual } from './RepresentationVisual'
 import { LEARNING_FLOW_DATA, type ModelLearningGuide } from '../../data/learningFlowData'
 import { AtomSimulatorWrapper } from '../simulations/AtomSimulatorWrapper'
 import { learningContentService } from '../../services/learningContentService'
@@ -1131,6 +1132,7 @@ export function TimelineWorkspace({
                       <h5 className="text-xs font-black text-sky-900 uppercase">1. Makroskopik</h5>
                     </div>
                     <p className="text-[11px] text-slate-500 font-bold">Gejala Nyata Teramati di Lab</p>
+                    <RepresentationVisual modelId={selectedModel.id} level="macroscopic" />
                     <div className="text-xs text-sky-950 font-medium leading-relaxed">
                       <RichContentRenderer content={selectedModel.representations.macroscopic} />
                     </div>
@@ -1145,6 +1147,7 @@ export function TimelineWorkspace({
                       <h5 className="text-xs font-black text-emerald-900 uppercase">2. Submikroskopik</h5>
                     </div>
                     <p className="text-[11px] text-slate-500 font-bold">Struktur Partikel Subatomik</p>
+                    <RepresentationVisual modelId={selectedModel.id} level="submicroscopic" />
                     <div className="text-xs text-emerald-950 font-medium leading-relaxed">
                       <RichContentRenderer content={selectedModel.representations.submicroscopic} />
                     </div>
@@ -1159,6 +1162,7 @@ export function TimelineWorkspace({
                       <h5 className="text-xs font-black text-purple-900 uppercase">3. Simbolik</h5>
                     </div>
                     <p className="text-[11px] text-slate-500 font-bold">Notasi, Rumus &amp; Formula</p>
+                    <RepresentationVisual modelId={selectedModel.id} level="symbolic" />
                     <div className="text-xs text-purple-950 font-medium leading-relaxed">
                       <RichContentRenderer content={selectedModel.representations.symbolic} />
                     </div>
