@@ -328,7 +328,7 @@ export function AuthView({ onSuccessLogin, onContinueAsGuest }: AuthViewProps) {
   }
 
   return (
-    <div className="min-h-screen w-full bg-slate-50 flex items-center justify-center p-3 sm:p-6 lg:p-10 font-sans selection:bg-blue-500 selection:text-white">
+    <div className="min-h-screen w-full bg-atom-themed flex items-center justify-center p-3 sm:p-6 lg:p-10 font-sans selection:bg-rose-500 selection:text-white">
       
       {/* Outer Card Container matching the 2-column reference layout */}
       <div className="w-full max-w-6xl bg-white rounded-3xl sm:rounded-[36px] shadow-2xl shadow-indigo-100/70 border border-slate-200/80 overflow-hidden grid grid-cols-1 lg:grid-cols-12 min-h-[640px]">
