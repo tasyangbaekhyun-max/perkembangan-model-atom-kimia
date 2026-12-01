@@ -182,42 +182,42 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#fff9f6] text-slate-800 flex flex-col font-sans selection:bg-rose-500 selection:text-white">
+    <div className="min-h-screen bg-atom-themed text-slate-800 flex flex-col font-sans selection:bg-rose-500 selection:text-white">
       
       {/* Top Navbar */}
-      <header className="sticky top-0 z-50 backdrop-blur-md bg-white/90 border-b border-rose-100/90 px-4 lg:px-8 py-3 shadow-xs">
-        <div className="max-w-7xl mx-auto flex items-center justify-between">
+      <header className="sticky top-0 z-50 backdrop-blur-md bg-white/85 border-b border-rose-100/90 px-3 sm:px-4 lg:px-8 py-2.5 sm:py-3 shadow-xs">
+        <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 sm:gap-3">
           <div
             onClick={() => {
               setCurrentView('home')
               window.scrollTo({ top: 0, behavior: 'smooth' })
             }}
-            className="flex items-center gap-3 cursor-pointer group select-none"
+            className="flex items-center gap-2.5 sm:gap-3 cursor-pointer group select-none shrink-0"
           >
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-rose-500 via-pink-500 to-amber-500 flex items-center justify-center shadow-md shadow-rose-500/25 text-white group-hover:scale-105 transition-transform">
-              <Atom className="w-6 h-6 animate-spin-slow" />
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-gradient-to-tr from-rose-500 via-pink-500 to-amber-500 flex items-center justify-center shadow-md shadow-rose-500/25 text-white group-hover:scale-105 transition-transform shrink-0">
+              <Atom className="w-5 h-5 sm:w-6 sm:h-6 animate-spin-slow" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-extrabold text-xl tracking-tight bg-gradient-to-r from-rose-600 via-pink-600 to-amber-600 bg-clip-text text-transparent">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <span className="font-extrabold text-lg sm:text-xl tracking-tight bg-gradient-to-r from-rose-600 via-pink-600 to-amber-600 bg-clip-text text-transparent whitespace-nowrap">
                   AtomLab
                 </span>
-                <span className="text-xs px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200/80 font-bold">
+                <span className="hidden sm:inline-flex text-[11px] px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200/80 font-bold whitespace-nowrap">
                   Fase E • Kimia SMA
                 </span>
               </div>
-              <p className="text-[11px] text-slate-500 font-medium">Media Pembelajaran Interaktif Model Atom</p>
+              <p className="hidden sm:block text-[11px] text-slate-500 font-medium truncate">Media Pembelajaran Interaktif Model Atom</p>
             </div>
           </div>
 
           {/* Center Navigation Pills */}
-          <nav className="hidden md:flex items-center gap-1.5 bg-rose-50/60 p-1 rounded-2xl border border-rose-100/80 text-xs font-bold">
+          <nav className="hidden lg:flex items-center gap-1 bg-rose-50/70 p-1 rounded-2xl border border-rose-100/80 text-xs font-bold shrink-0">
             <button
               onClick={() => {
                 setCurrentView('home')
                 window.scrollTo({ top: 0, behavior: 'smooth' })
               }}
-              className={`px-3.5 py-1.5 rounded-xl transition cursor-pointer ${
+              className={`px-3 py-1.5 rounded-xl transition cursor-pointer whitespace-nowrap ${
                 currentView === 'home'
                   ? 'bg-white text-rose-600 shadow-xs border border-rose-200/60'
                   : 'text-slate-600 hover:text-slate-900'
@@ -227,27 +227,27 @@ export default function App() {
             </button>
             <button
               onClick={() => navigateToTimelineWithModel()}
-              className={`px-3.5 py-1.5 rounded-xl transition flex items-center gap-1.5 cursor-pointer ${
+              className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                 currentView === 'timeline'
                   ? 'bg-white text-rose-600 shadow-xs border border-rose-200/60'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <Clock className="w-3.5 h-3.5" />
-              <span>Model Atom (Alur Runtut)</span>
+              <Clock className="w-3.5 h-3.5 shrink-0" />
+              <span>Model Atom</span>
             </button>
             <button
               onClick={() => {
                 setCurrentView('comparison')
                 window.scrollTo({ top: 0, behavior: 'smooth' })
               }}
-              className={`px-3.5 py-1.5 rounded-xl transition flex items-center gap-1.5 cursor-pointer ${
+              className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                 currentView === 'comparison'
                   ? 'bg-white text-rose-600 shadow-xs border border-rose-200/60'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <Layers className="w-3.5 h-3.5" />
+              <Layers className="w-3.5 h-3.5 shrink-0" />
               <span>Perbandingan</span>
             </button>
             <button
@@ -255,25 +255,25 @@ export default function App() {
                 setCurrentView('quiz')
                 window.scrollTo({ top: 0, behavior: 'smooth' })
               }}
-              className={`px-3.5 py-1.5 rounded-xl transition flex items-center gap-1.5 cursor-pointer ${
+              className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                 currentView === 'quiz'
                   ? 'bg-white text-rose-600 shadow-xs border border-rose-200/60'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <HelpCircle className="w-3.5 h-3.5" />
+              <HelpCircle className="w-3.5 h-3.5 shrink-0" />
               <span>Uji Konsep (25 Soal)</span>
             </button>
           </nav>
 
           {/* Right Auth & Class Identity Section */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {/* Tombol Kontrol Suara Efek Klik & XP */}
             <button
               type="button"
               data-no-click-sound={isSoundEnabled ? 'true' : undefined}
               onClick={() => soundService.toggle()}
-              className={`p-2 rounded-xl border transition cursor-pointer flex items-center gap-1.5 text-xs font-bold shadow-2xs ${
+              className={`p-2 rounded-xl border transition cursor-pointer flex items-center gap-1.5 text-xs font-bold shadow-2xs shrink-0 whitespace-nowrap ${
                 isSoundEnabled
                   ? 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200'
                   : 'bg-slate-100 hover:bg-slate-200 text-slate-500 border-slate-200'
@@ -282,19 +282,19 @@ export default function App() {
               aria-label={isSoundEnabled ? 'Matikan suara' : 'Aktifkan suara'}
             >
               {isSoundEnabled ? (
-                <Volume2 className="w-4 h-4 text-amber-600" />
+                <Volume2 className="w-4 h-4 text-amber-600 shrink-0" />
               ) : (
-                <VolumeX className="w-4 h-4 text-slate-400" />
+                <VolumeX className="w-4 h-4 text-slate-400 shrink-0" />
               )}
-              <span className="hidden lg:inline">{isSoundEnabled ? 'Suara On' : 'Suara Off'}</span>
+              <span className="hidden xl:inline">{isSoundEnabled ? 'Suara On' : 'Suara Off'}</span>
             </button>
             
-            {/* Indikator Mode & Tombol Alih Peran (Guru vs Siswa) */}
-            <div className="flex items-center gap-1.5">
+            {/* Indikator Mode & Tombol Alih Peran (Guru vs Siswa) - Disembunyikan di HP kecil agar tidak bentrok */}
+            <div className="hidden md:flex items-center gap-1.5 shrink-0">
               {userAccess.role === 'teacher' ? (
-                <div className="flex items-center gap-1.5 bg-amber-50/80 border border-amber-200 px-2.5 py-1 rounded-xl">
+                <div className="flex items-center gap-1.5 bg-amber-50/80 border border-amber-200 px-2.5 py-1 rounded-xl whitespace-nowrap">
                   <span className="flex items-center gap-1 text-xs font-black text-amber-900">
-                    <GraduationCap className="w-4 h-4 text-amber-600" />
+                    <GraduationCap className="w-4 h-4 text-amber-600 shrink-0" />
                     <span>Mode Guru</span>
                   </span>
                   <button
@@ -307,7 +307,7 @@ export default function App() {
                   </button>
                 </div>
               ) : authService.getPreviewRole() === 'student' ? (
-                <div className="flex items-center gap-1.5 bg-amber-50 border border-amber-300 px-2.5 py-1 rounded-xl">
+                <div className="flex items-center gap-1.5 bg-amber-50 border border-amber-300 px-2.5 py-1 rounded-xl whitespace-nowrap">
                   <span className="text-xs font-bold text-amber-900">
                     👁️ Pratinjau Siswa
                   </span>
@@ -321,16 +321,16 @@ export default function App() {
                   </button>
                 </div>
               ) : userAccess.role === 'student' ? (
-                <div className="flex items-center gap-1.5 bg-rose-50 border border-rose-200 px-2.5 py-1 rounded-xl">
+                <div className="flex items-center gap-1.5 bg-rose-50 border border-rose-200 px-2.5 py-1.5 rounded-xl whitespace-nowrap">
                   <span className="flex items-center gap-1 text-xs font-bold text-rose-700">
-                    <User className="w-3.5 h-3.5" />
+                    <User className="w-3.5 h-3.5 shrink-0" />
                     <span>Mode Siswa</span>
                   </span>
                 </div>
               ) : (
                 /* Mode Tamu */
-                <div className="flex items-center gap-1.5">
-                  <span className="hidden lg:inline-flex px-2.5 py-1 rounded-xl bg-rose-50/70 border border-rose-100 text-slate-700 text-xs font-semibold">
+                <div className="flex items-center gap-1.5 whitespace-nowrap">
+                  <span className="hidden xl:inline-flex px-2.5 py-1 rounded-xl bg-rose-50/70 border border-rose-100 text-slate-700 text-xs font-semibold">
                     {authService.getPreviewRole() === 'teacher' ? '🎓 Mode Guru (Uji Coba)' : 'Mode Tamu (Siswa)'}
                   </span>
                   <button
@@ -338,7 +338,7 @@ export default function App() {
                     onClick={() => {
                       authService.setPreviewRole(authService.getPreviewRole() === 'teacher' ? null : 'teacher')
                     }}
-                    className={`text-[10px] font-bold px-2 py-1 rounded-xl border transition cursor-pointer ${
+                    className={`text-[10px] font-bold px-2.5 py-1.5 rounded-xl border transition cursor-pointer ${
                       authService.getPreviewRole() === 'teacher'
                         ? 'bg-amber-500 text-white border-amber-500 shadow-xs'
                         : 'bg-white hover:bg-rose-50/60 text-slate-700 border-rose-200 shadow-2xs'
@@ -356,12 +356,12 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setShowTeacherMonitoringModal(true)}
-                className="px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 font-black text-xs flex items-center gap-1.5 transition cursor-pointer shadow-xs"
+                className="px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 font-black text-xs flex items-center gap-1.5 transition cursor-pointer shadow-xs whitespace-nowrap shrink-0"
                 title="Buka panel pemantauan rekapitulasi poin eksplorasi (0-600 XP) dan skor kuis siswa"
               >
-                <BarChart3 className="w-3.5 h-3.5" />
-                <span className="hidden md:inline">Dasbor Guru (XP &amp; Skor)</span>
-                <span className="md:hidden">Dasbor Guru</span>
+                <BarChart3 className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden xl:inline">Dasbor Guru (XP &amp; Skor)</span>
+                <span className="xl:hidden">Dasbor</span>
               </button>
             )}
 
@@ -373,18 +373,19 @@ export default function App() {
                     setCurrentView('auth')
                     window.scrollTo({ top: 0, behavior: 'smooth' })
                   }}
-                  className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 text-white font-bold text-xs shadow-xs flex items-center gap-1.5 cursor-pointer transition active:scale-98"
+                  className="px-3 sm:px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 text-white font-bold text-xs shadow-xs flex items-center gap-1.5 cursor-pointer transition active:scale-98 whitespace-nowrap shrink-0"
                 >
-                  <LogIn className="w-3.5 h-3.5" />
-                  <span>Masuk / Daftar</span>
+                  <LogIn className="w-3.5 h-3.5 shrink-0" />
+                  <span>Masuk</span>
+                  <span className="hidden sm:inline">/ Daftar</span>
                 </button>
 
                 {/* Tombol Masuk dengan Google */}
                 <button
                   onClick={() => setShowGoogleLoginModal(true)}
-                  className="hidden sm:flex px-3.5 py-1.5 rounded-xl bg-white hover:bg-rose-50/50 text-slate-800 font-bold text-xs border border-rose-200/80 shadow-xs items-center gap-2 cursor-pointer transition hover:border-rose-400"
+                  className="hidden sm:flex px-3 py-1.5 rounded-xl bg-white hover:bg-rose-50/50 text-slate-800 font-bold text-xs border border-rose-200/80 shadow-xs items-center gap-2 cursor-pointer transition hover:border-rose-400 whitespace-nowrap shrink-0"
                 >
-                  <svg className="w-4 h-4" viewBox="0 0 24 24">
+                  <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
                     <path
                       fill="#4285F4"
                       d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
@@ -402,45 +403,57 @@ export default function App() {
                       d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
                     />
                   </svg>
-                  <span>Google</span>
+                  <span className="hidden md:inline">Google</span>
                 </button>
               </>
             ) : (
               <>
                 {/* Akun kelas memakai alias dari getAccess */}
-                <span className="hidden sm:inline-flex px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs font-bold items-center gap-1.5 shadow-2xs">
-                  <UserCheck className="w-3.5 h-3.5 text-rose-600" />
-                  <span>{userAccess.alias}</span>
+                <span className="hidden xl:inline-flex px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs font-bold items-center gap-1.5 shadow-2xs max-w-[180px] truncate whitespace-nowrap">
+                  <UserCheck className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                  <span className="truncate">{userAccess.alias}</span>
                 </span>
 
                 {/* Tombol Keluar */}
                 <button
                   onClick={handleOpenLogoutModal}
-                  className="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs border border-rose-200 shadow-xs flex items-center gap-1.5 cursor-pointer transition"
+                  className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs border border-rose-200 shadow-xs flex items-center gap-1.5 cursor-pointer transition whitespace-nowrap shrink-0"
                   title="Keluar dari akun kelas"
                 >
-                  <LogOut className="w-3.5 h-3.5 text-rose-600" />
-                  <span>Keluar</span>
+                  <LogOut className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                  <span className="hidden sm:inline">Keluar</span>
                 </button>
               </>
             )}
 
-            {/* Tombol Hamburger Menu untuk Layar Ponsel (< md / 375px) */}
+            {/* Tombol Hamburger Menu untuk Layar Ponsel & Tablet (< lg) */}
             <button
               type="button"
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-              className="md:hidden p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 flex items-center justify-center cursor-pointer transition active:scale-95"
+              className="lg:hidden p-2 rounded-xl bg-rose-50/70 hover:bg-rose-100/70 text-slate-700 border border-rose-200/80 flex items-center justify-center cursor-pointer transition active:scale-95 shrink-0"
               aria-label="Buka menu navigasi"
               title="Menu Navigasi"
             >
-              {isMobileMenuOpen ? <X className="w-5 h-5 text-indigo-600" /> : <Menu className="w-5 h-5" />}
+              {isMobileMenuOpen ? <X className="w-5 h-5 text-rose-600" /> : <Menu className="w-5 h-5" />}
             </button>
           </div>
         </div>
 
-        {/* Panel Menu Navigasi Seluler Dropdown (Layar < 768px / 375px) */}
+        {/* Panel Menu Navigasi Seluler Dropdown (Layar < 1024px) */}
         {isMobileMenuOpen && (
-          <div className="md:hidden pt-3 pb-2 border-t border-rose-100 mt-2 flex flex-col gap-1.5 animate-fade-in">
+          <div className="lg:hidden pt-3 pb-2 border-t border-rose-100 mt-2.5 flex flex-col gap-1.5 animate-fade-in">
+            {/* Info Akun / Mode di Mobile */}
+            <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-rose-50/60 border border-rose-100 text-xs mb-1">
+              <div className="flex items-center gap-2 min-w-0">
+                <UserCheck className="w-4 h-4 text-rose-600 shrink-0" />
+                <span className="font-bold text-slate-800 truncate">
+                  {userAccess.isAuthenticated ? userAccess.alias : 'Mode Tamu (Siswa)'}
+                </span>
+              </div>
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white border border-rose-200 text-rose-700 shrink-0">
+                {userAccess.role === 'teacher' ? '🎓 Guru' : '👤 Siswa'}
+              </span>
+            </div>
             <button
               onClick={() => {
                 setCurrentView('home')
