@@ -15,8 +15,11 @@ import {
   GraduationCap,
   User,
   BarChart3,
-  Menu
+  Menu,
+  Volume2,
+  VolumeX
 } from 'lucide-react'
+import { soundService } from './services/soundService'
 import type { AtomModel } from './types/atom'
 import { learningContentService } from './services/learningContentService'
 import { HomeView } from './components/home/HomeView'
@@ -57,6 +60,7 @@ export default function App() {
   const [guestSummary, setGuestSummary] = useState<GuestResultsSummary | null>(null)
   const [unsentCount, setUnsentCount] = useState<number>(0)
   const [confirmWipeData, setConfirmWipeData] = useState<boolean>(false)
+  const [isSoundEnabled, setIsSoundEnabled] = useState<boolean>(() => soundService.isEnabled())
 
   // Form input login Google simulasi
   const [studentNameInput, setStudentNameInput] = useState<string>('Budi Santoso')
@@ -74,9 +78,14 @@ export default function App() {
       setAtomModels(updated)
     })
 
+    const unsubSound = soundService.subscribe((enabled) => {
+      setIsSoundEnabled(enabled)
+    })
+
     return () => {
       unsubAuth()
       unsubModels()
+      unsubSound()
     }
   }, [])
 
@@ -259,6 +268,26 @@ export default function App() {
 
           {/* Right Auth & Class Identity Section */}
           <div className="flex items-center gap-2">
+            {/* Tombol Kontrol Suara Efek Klik & XP */}
+            <button
+              type="button"
+              data-no-click-sound={isSoundEnabled ? 'true' : undefined}
+              onClick={() => soundService.toggle()}
+              className={`p-2 rounded-xl border transition cursor-pointer flex items-center gap-1.5 text-xs font-bold shadow-2xs ${
+                isSoundEnabled
+                  ? 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200'
+                  : 'bg-slate-100 hover:bg-slate-200 text-slate-500 border-slate-200'
+              }`}
+              title={isSoundEnabled ? 'Matikan suara klik & XP' : 'Aktifkan suara klik & XP'}
+              aria-label={isSoundEnabled ? 'Matikan suara' : 'Aktifkan suara'}
+            >
+              {isSoundEnabled ? (
+                <Volume2 className="w-4 h-4 text-amber-600" />
+              ) : (
+                <VolumeX className="w-4 h-4 text-slate-400" />
+              )}
+              <span className="hidden lg:inline">{isSoundEnabled ? 'Suara On' : 'Suara Off'}</span>
+            </button>
             
             {/* Indikator Mode & Tombol Alih Peran (Guru vs Siswa) */}
             <div className="flex items-center gap-1.5">

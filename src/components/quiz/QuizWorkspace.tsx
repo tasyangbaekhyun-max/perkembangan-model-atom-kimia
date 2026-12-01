@@ -55,6 +55,7 @@ import { DeleteConfirmationModal } from '../editor/DeleteConfirmationModal'
 import { RichContentRenderer } from '../editor/RichContentRenderer'
 import { learningProgressService } from '../../services/learningProgressService'
 import { TeacherMonitoringModal } from '../teacher/TeacherMonitoringModal'
+import { soundService } from '../../services/soundService'
 
 interface QuizWorkspaceProps {
   onBackToHome?: () => void
@@ -258,6 +259,18 @@ export function QuizWorkspace({ onBackToHome, embedded = false, onOpenGoogleLogi
       isCorrect: correct,
       firstAttemptCorrect: isFirstAttempt ? correct : (existingRecord?.firstAttemptCorrect ?? false),
       submittedAt: new Date().toISOString(),
+    }
+
+    if (correct) {
+      const projectedCorrectCount = Object.values({
+        ...session.itemResponses,
+        [currentQ.id]: newRecord,
+      }).filter((r) => r.isCorrect).length
+      if (projectedCorrectCount === totalQuestions && !session.isCompleted) {
+        soundService.playXpCling({ isMilestone: true })
+      } else {
+        soundService.playCorrect()
+      }
     }
 
     updateSession((prev) => {

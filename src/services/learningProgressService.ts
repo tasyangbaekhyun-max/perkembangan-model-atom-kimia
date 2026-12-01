@@ -14,6 +14,7 @@ import { authService } from '../lib/authService'
 import { db, isFirebaseConfigured } from '../lib/firebase'
 import { doc, setDoc, getDocs, collection, serverTimestamp, onSnapshot } from 'firebase/firestore'
 import { ATOM_MODELS } from '../data/atomModels'
+import { soundService } from './soundService'
 
 /**
  * Memformat berbagai format tanggal/timestamp Firebase ke waktu standar Indonesia (e.g. "22 Nov 2026, 17:15")
@@ -343,6 +344,14 @@ class LearningProgressService {
 
     // 6. Beritahu listener UI
     this.notifyListeners(updatedProgress)
+
+    // 7. Putar suara "cling!" saat XP bertambah / milestone tercapai
+    const modelJustCompleted = completedModelsCount > current.completedModelsCount
+    const reachedMaxXP = newTotalXP >= TOTAL_MAX_XP && current.totalXP < TOTAL_MAX_XP
+    soundService.playXpCling({
+      isMilestone: modelJustCompleted,
+      isMaxXP: reachedMaxXP,
+    })
 
     return {
       added: true,

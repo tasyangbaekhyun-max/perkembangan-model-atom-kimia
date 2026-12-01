@@ -1,4 +1,4 @@
-import { useState, useId } from 'react'
+import { useState, useId, useEffect } from 'react'
 import {
   Atom,
   Eye,
@@ -8,10 +8,13 @@ import {
   ArrowRight,
   Sparkles,
   X,
-  GraduationCap
+  GraduationCap,
+  Volume2,
+  VolumeX
 } from 'lucide-react'
 import { authService, type UserAccess, isFirebaseConfigured, firebaseConfig } from '../../lib'
 import { GENERAL_CLASS_CODE } from '../../lib/authService'
+import { soundService } from '../../services/soundService'
 
 type AuthMode = 'login' | 'register' | 'forgot'
 
@@ -23,6 +26,13 @@ interface AuthViewProps {
 export function AuthView({ onSuccessLogin, onContinueAsGuest }: AuthViewProps) {
   const rememberCheckboxId = useId()
   const [mode, setMode] = useState<AuthMode>('login')
+  const [isSoundEnabled, setIsSoundEnabled] = useState<boolean>(() => soundService.isEnabled())
+
+  useEffect(() => {
+    return soundService.subscribe((enabled) => {
+      setIsSoundEnabled(enabled)
+    })
+  }, [])
 
   // Form states
   const [email, setEmail] = useState('')
@@ -430,16 +440,37 @@ export function AuthView({ onSuccessLogin, onContinueAsGuest }: AuthViewProps) {
                 </div>
               </div>
 
-              {/* Guest / Explore directly button */}
-              <button
-                type="button"
-                onClick={onContinueAsGuest}
-                className="text-xs font-bold text-slate-600 hover:text-rose-600 px-3 py-1.5 rounded-xl hover:bg-rose-50/60 border border-rose-100 transition flex items-center gap-1 cursor-pointer"
-                title="Masuk sebagai Siswa Tamu tanpa login"
-              >
-                <span>Mode Tamu</span>
-                <ArrowRight className="w-3.5 h-3.5 text-rose-500" />
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  data-no-click-sound={isSoundEnabled ? 'true' : undefined}
+                  onClick={() => soundService.toggle()}
+                  className={`p-2 rounded-xl border transition cursor-pointer flex items-center gap-1 text-xs font-bold ${
+                    isSoundEnabled
+                      ? 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200'
+                      : 'bg-slate-100 hover:bg-slate-200 text-slate-500 border-slate-200'
+                  }`}
+                  title={isSoundEnabled ? 'Matikan efek suara' : 'Aktifkan efek suara'}
+                  aria-label={isSoundEnabled ? 'Matikan efek suara' : 'Aktifkan efek suara'}
+                >
+                  {isSoundEnabled ? (
+                    <Volume2 className="w-3.5 h-3.5 text-amber-600" />
+                  ) : (
+                    <VolumeX className="w-3.5 h-3.5 text-slate-400" />
+                  )}
+                </button>
+
+                {/* Guest / Explore directly button */}
+                <button
+                  type="button"
+                  onClick={onContinueAsGuest}
+                  className="text-xs font-bold text-slate-600 hover:text-rose-600 px-3 py-1.5 rounded-xl hover:bg-rose-50/60 border border-rose-100 transition flex items-center gap-1 cursor-pointer"
+                  title="Masuk sebagai Siswa Tamu tanpa login"
+                >
+                  <span>Mode Tamu</span>
+                  <ArrowRight className="w-3.5 h-3.5 text-rose-500" />
+                </button>
+              </div>
             </div>
 
             {/* Status Koneksi Firebase Live */}

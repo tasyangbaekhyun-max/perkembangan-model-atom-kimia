@@ -49,6 +49,7 @@ import {
 } from '../../services/learningProgressService'
 import { TeacherMonitoringModal } from '../teacher/TeacherMonitoringModal'
 import { BohrStructureSimulator } from '../bohr/BohrStructureSimulator'
+import { soundService } from '../../services/soundService'
 
 interface TimelineWorkspaceProps {
   initialModelId?: string
@@ -1288,6 +1289,8 @@ export function TimelineWorkspace({
                         setUnlockedModelIndex(prev => Math.max(prev, nextModelIdx))
                       }
                     }
+                  } else if (isCorrect) {
+                    soundService.playCorrect()
                   }
                 }
 
