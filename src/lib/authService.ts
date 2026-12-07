@@ -86,67 +86,41 @@ export interface RegisteredUser {
 
 export type RegisteredAccount = RegisteredUser
 
+export interface PendingGoogleUser {
+  uid: string
+  name: string
+  email: string
+}
+
+export type GoogleLoginResult =
+  | { status: 'authenticated'; user: UserAccess }
+  | { status: 'needs_onboarding'; pendingUser: PendingGoogleUser }
+
 type AuthListener = (access: UserAccess) => void
 
-const DEFAULT_USERS: RegisteredUser[] = [
-  {
-    id: 'usr_siswa_01',
-    name: 'Budi Santoso',
-    email: 'siswa@sekolah.id',
-    password: 'password123',
-    passwordHash: 'password123',
-    role: 'student',
-    classCode: 'SITI-0001',
-    schoolName: 'SMA Negeri 1 Jakarta',
-    createdAt: '2026-01-10T08:00:00.000Z',
-    provider: 'local',
-  },
-  {
-    id: 'usr_guru_01',
-    name: 'Dra. Siti Nurhaliza, M.Pd',
-    email: 'guru@sekolah.id',
-    password: 'password123',
-    passwordHash: 'password123',
-    role: 'teacher',
-    classCode: 'SITI-0001',
-    className: 'Kelas Siti Nurhaliza',
-    teacherId: 'usr_guru_01',
-    schoolName: 'SMA Negeri 1 Jakarta',
-    createdAt: '2026-01-10T08:00:00.000Z',
-    provider: 'local',
-  },
-  {
-    id: 'usr_demo_student_01',
-    name: 'Budi Santoso',
-    email: 'siswa@atomlab.sch.id',
-    password: 'kimia123',
-    passwordHash: 'kimia123',
-    role: 'student',
-    classCode: 'AHMA-0002',
-    schoolName: 'SMA Negeri 1 Jakarta',
-    createdAt: '2026-01-01T08:00:00.000Z',
-    provider: 'local',
-  },
-  {
-    id: 'usr_demo_teacher_01',
-    name: 'Dr. Ahmad Hidayat, M.Pd.',
-    email: 'guru@atomlab.sch.id',
-    password: 'guru123',
-    passwordHash: 'guru123',
-    role: 'teacher',
-    classCode: 'AHMA-0002',
-    className: 'Kelas Ahmad Hidayat',
-    teacherId: 'usr_demo_teacher_01',
-    schoolName: 'SMA Negeri 1 Jakarta',
-    createdAt: '2026-01-01T08:00:00.000Z',
-    provider: 'local',
-  },
-]
+const LEGACY_DEMO_USER_IDS = new Set([
+  'usr_siswa_01',
+  'usr_guru_01',
+  'usr_demo_student_01',
+  'usr_demo_teacher_01',
+])
+
+const LEGACY_DEMO_CLASS_CODES = new Set([
+  'KIM-X-FASE-E',
+  'GURU-KIMIA-X',
+  'KLS-SN-001',
+  'SITI-0001',
+  'AHMA-0002',
+])
+
+const DEFAULT_USERS: RegisteredUser[] = []
 
 class AuthService {
   private listeners: Set<AuthListener> = new Set()
   private currentSession: StoredSession | null = null
   private previewRoleOverride: 'student' | 'teacher' | null = null
+  private isProcessingGooglePopup = false
+  private pendingGoogleUser: PendingGoogleUser | null = null
 
   constructor() {
     this.initUsersFromStorage()
@@ -163,6 +137,9 @@ class AuthService {
     try {
       onFirebaseAuthStateChanged(auth, async (fbUser: FirebaseUser | null) => {
         if (fbUser) {
+          if (this.isProcessingGooglePopup || this.pendingGoogleUser?.uid === fbUser.uid) {
+            return
+          }
           try {
             let name = fbUser.displayName || fbUser.email?.split('@')[0] || 'Siswa Kimia'
             let role: 'student' | 'teacher' | 'admin' = 'student'
@@ -170,10 +147,12 @@ class AuthService {
             let className: string | undefined = undefined
             let teacherId: string | undefined = undefined
             let schoolName = 'SMA Negeri 1 Jakarta'
+            let hasProfileDoc = false
 
             if (db) {
               const userSnap = await getDoc(doc(db, 'users', fbUser.uid))
               if (userSnap.exists()) {
+                hasProfileDoc = true
                 const data = userSnap.data() || {}
                 if (data.name) name = data.name
                 if (data.role) role = data.role
@@ -182,6 +161,18 @@ class AuthService {
                 if (data.className) className = data.className
                 if (data.teacherId) teacherId = data.teacherId
               }
+            }
+
+            // Jika pengguna Google baru belum melengkapi pilihan kelas/peran di Firestore, tunda sesi hingga onboarding selesai
+            const isGoogleUser = fbUser.providerData?.some((p) => p.providerId === 'google.com')
+            if (isGoogleUser && db && !hasProfileDoc && this.currentSession?.userId !== fbUser.uid) {
+              this.pendingGoogleUser = {
+                uid: fbUser.uid,
+                name,
+                email: fbUser.email || '',
+              }
+              this.notifyListeners()
+              return
             }
 
             // Fallback classCode berdasarkan role jika belum ada di database
@@ -263,137 +254,55 @@ class AuthService {
   private initUsersFromStorage(): void {
     if (typeof window === 'undefined') return
     try {
+      // Bersihkan akun demo lama bila masih tersisa di localStorage
       const raw = window.localStorage.getItem(USERS_STORAGE_KEY)
       if (!raw) {
-        window.localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(DEFAULT_USERS))
+        window.localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify([]))
       } else {
         const existingUsers = JSON.parse(raw) as RegisteredUser[]
-        let modified = false
-
-        // Tambahkan default user yang belum ada
-        for (const defaultUser of DEFAULT_USERS) {
-          const idx = existingUsers.findIndex((u) => u.email.toLowerCase() === defaultUser.email.toLowerCase())
-          if (idx === -1) {
-            existingUsers.push(defaultUser)
-            modified = true
-          } else {
-            // Migrasi: perbarui classCode stale (KIM-X-FASE-E / GURU-KIMIA-X / KLS-SN-001) ke kode baru per guru
-            const existing = existingUsers[idx]
-            if (
-              existing.role === 'teacher' &&
-              (!existing.classCode ||
-                existing.classCode === 'KIM-X-FASE-E' ||
-                existing.classCode === 'GURU-KIMIA-X' ||
-                existing.classCode === 'KLS-SN-001')
-            ) {
-              existingUsers[idx] = {
-                ...existing,
-                classCode: defaultUser.classCode,
-                className: defaultUser.className || existing.className,
-                teacherId: defaultUser.teacherId || existing.teacherId,
-              }
-              modified = true
-            }
-          }
-        }
-
-        if (modified) {
-          window.localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(existingUsers))
+        const cleanedUsers = existingUsers.filter((u) => !LEGACY_DEMO_USER_IDS.has(u.id))
+        if (cleanedUsers.length !== existingUsers.length) {
+          window.localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(cleanedUsers))
         }
       }
 
-      // Inisialisasi default class mappings jika belum ada (Termasuk Kelas Umum UMUM-01)
-      const rawClasses = window.localStorage.getItem(CLASSES_STORAGE_KEY)
-      if (!rawClasses) {
-        const defaultClasses: TeacherClassInfo[] = [
-          {
-            classCode: GENERAL_CLASS_CODE,
-            className: GENERAL_CLASS_NAME,
-            teacherId: 'general_admin',
-            teacherName: 'Tim Pembelajaran AtomLab',
-            createdAt: '2026-01-01T00:00:00.000Z',
-            isGeneral: true,
-          },
-          {
-            classCode: 'SITI-0001',
-            className: 'Kelas Siti Nurhaliza',
-            teacherId: 'usr_guru_01',
-            teacherName: 'Dra. Siti Nurhaliza, M.Pd',
-            createdAt: '2026-01-10T08:00:00.000Z',
-          },
-          {
-            classCode: 'AHMA-0002',
-            className: 'Kelas Ahmad Hidayat',
-            teacherId: 'usr_demo_teacher_01',
-            teacherName: 'Dr. Ahmad Hidayat, M.Pd.',
-            createdAt: '2026-01-01T08:00:00.000Z',
-          },
-        ]
-        window.localStorage.setItem(CLASSES_STORAGE_KEY, JSON.stringify(defaultClasses))
-      } else {
-        // Migrasi: ganti kode stale lama dengan kode baru berbasis nama guru
-        const STALE_CODES = ['KIM-X-FASE-E', 'GURU-KIMIA-X', 'KLS-SN-001']
-        const MIGRATION_MAP: Record<string, TeacherClassInfo> = {
-          'KIM-X-FASE-E': {
-            classCode: 'SITI-0001',
-            className: 'Kelas Siti Nurhaliza',
-            teacherId: 'usr_guru_01',
-            teacherName: 'Dra. Siti Nurhaliza, M.Pd',
-            createdAt: '2026-01-10T08:00:00.000Z',
-          },
-          'KLS-SN-001': {
-            classCode: 'SITI-0001',
-            className: 'Kelas Siti Nurhaliza',
-            teacherId: 'usr_guru_01',
-            teacherName: 'Dra. Siti Nurhaliza, M.Pd',
-            createdAt: '2026-01-10T08:00:00.000Z',
-          },
-          'GURU-KIMIA-X': {
-            classCode: 'AHMA-0002',
-            className: 'Kelas Ahmad Hidayat',
-            teacherId: 'usr_demo_teacher_01',
-            teacherName: 'Dr. Ahmad Hidayat, M.Pd.',
-            createdAt: '2026-01-01T08:00:00.000Z',
-          },
-        }
-        const parsed = JSON.parse(rawClasses) as TeacherClassInfo[]
-        let classModified = false
-        const migrated: TeacherClassInfo[] = []
-        const seenCodes = new Set<string>()
-
-        for (const cls of parsed) {
-          const upper = cls.classCode.toUpperCase()
-          if (STALE_CODES.includes(upper) && MIGRATION_MAP[upper]) {
-            const newEntry = MIGRATION_MAP[upper]
-            if (!seenCodes.has(newEntry.classCode)) {
-              migrated.push(newEntry)
-              seenCodes.add(newEntry.classCode)
-            }
-            classModified = true
-          } else {
-            if (!seenCodes.has(upper)) {
-              migrated.push(cls)
-              seenCodes.add(upper)
-            }
+      // Bersihkan sesi jika masih memakai akun demo lama
+      const rawSession = window.localStorage.getItem(AUTH_STORAGE_KEY)
+      if (rawSession) {
+        try {
+          const parsedSession = JSON.parse(rawSession) as StoredSession
+          if (parsedSession && LEGACY_DEMO_USER_IDS.has(parsedSession.userId)) {
+            window.localStorage.removeItem(AUTH_STORAGE_KEY)
           }
+        } catch {
+          // ignore
         }
+      }
 
-        // Pastikan Kelas Umum selalu ada
-        if (!migrated.some((c) => c.classCode.toUpperCase() === GENERAL_CLASS_CODE)) {
-          migrated.unshift({
-            classCode: GENERAL_CLASS_CODE,
-            className: GENERAL_CLASS_NAME,
-            teacherId: 'general_admin',
-            teacherName: 'Tim Pembelajaran AtomLab',
-            createdAt: '2026-01-01T00:00:00.000Z',
-            isGeneral: true,
-          })
-          classModified = true
-        }
+      // Inisialisasi daftar kelas bawaan hanya dengan Kelas Umum (UMUM-01) & hapus kelas demo lama
+      const rawClasses = window.localStorage.getItem(CLASSES_STORAGE_KEY)
+      const generalClassEntry: TeacherClassInfo = {
+        classCode: GENERAL_CLASS_CODE,
+        className: GENERAL_CLASS_NAME,
+        teacherId: 'general_admin',
+        teacherName: 'Tim Pembelajaran AtomLab',
+        createdAt: '2026-01-01T00:00:00.000Z',
+        isGeneral: true,
+      }
 
-        if (classModified) {
-          window.localStorage.setItem(CLASSES_STORAGE_KEY, JSON.stringify(migrated))
+      if (!rawClasses) {
+        window.localStorage.setItem(CLASSES_STORAGE_KEY, JSON.stringify([generalClassEntry]))
+      } else {
+        const parsed = JSON.parse(rawClasses) as TeacherClassInfo[]
+        const filtered = parsed.filter(
+          (c) =>
+            !LEGACY_DEMO_CLASS_CODES.has(c.classCode.toUpperCase()) &&
+            !LEGACY_DEMO_USER_IDS.has(c.teacherId)
+        )
+        if (!filtered.some((c) => c.classCode.toUpperCase() === GENERAL_CLASS_CODE)) {
+          filtered.unshift(generalClassEntry)
         }
+        window.localStorage.setItem(CLASSES_STORAGE_KEY, JSON.stringify(filtered))
       }
     } catch {
       // In-memory fallback
@@ -421,10 +330,10 @@ class AuthService {
       if (raw) {
         const parsed = JSON.parse(raw) as TeacherClassInfo[]
         if (Array.isArray(parsed) && parsed.length > 0) {
-          // Bersihkan kode default statis lama jika ada yang menempel
-          const LEGACY_CODES = new Set(['KIM-X-FASE-E', 'GURU-KIMIA-X', 'KLS-SN-001'])
           const cleaned = parsed.filter(
-            (c) => !LEGACY_CODES.has(c.classCode.toUpperCase())
+            (c) =>
+              !LEGACY_DEMO_CLASS_CODES.has(c.classCode.toUpperCase()) &&
+              !LEGACY_DEMO_USER_IDS.has(c.teacherId)
           )
           if (!cleaned.some((c) => c.classCode.toUpperCase() === GENERAL_CLASS_CODE)) {
             cleaned.unshift(defaultClasses[0])
@@ -741,18 +650,6 @@ class AuthService {
         className: teacherUser.className || `Kelas ${teacherUser.name}`,
         teacherId: teacherUser.id,
         teacherName: teacherUser.name,
-        isGeneral: false,
-      }
-    }
-
-    // Dukung juga kode bawaan KIM-X-FASE-E untuk kompatibilitas
-    if (code === 'KIM-X-FASE-E') {
-      return {
-        valid: true,
-        classCode: 'KIM-X-FASE-E',
-        className: 'Kimia X Fase E (Kelas Bawaan)',
-        teacherId: 'usr_guru_01',
-        teacherName: 'Dra. Siti Nurhaliza, M.Pd',
         isGeneral: false,
       }
     }
@@ -1492,129 +1389,303 @@ class AuthService {
     }
   }
 
+  public getPendingGoogleUser(): PendingGoogleUser | null {
+    return this.pendingGoogleUser
+  }
+
+  public async cancelGoogleOnboarding(): Promise<void> {
+    this.pendingGoogleUser = null
+    if (isFirebaseConfigured() && auth) {
+      try {
+        await signOut(auth)
+      } catch {
+        // ignore
+      }
+    }
+    this.notifyListeners()
+  }
+
   /**
-   * Masuk atau Daftar dengan Google
-   * Terhubung secara nyata ke Google Popup Firebase Auth jika kredensial diisi.
+   * Masuk atau Daftar dengan Google melalui Firebase Auth (tanpa akun demo)
    */
   public async loginWithGoogle(options?: {
     customName?: string
-    email?: string
     classCode?: string
+    className?: string
     schoolName?: string
     role?: 'student' | 'teacher'
     rememberDevice?: boolean
-  }): Promise<UserAccess> {
-    // 1. INTEGRASI NYATA KE GOOGLE AUTH FIREBASE
-    if (isFirebaseConfigured() && auth && googleProvider) {
-      try {
-        const cred = await signInWithPopup(auth, googleProvider)
-        const user = cred.user
+  }): Promise<GoogleLoginResult> {
+    if (!isFirebaseConfigured() || !auth || !googleProvider) {
+      throw new Error(
+        'Login dengan akun Google membutuhkan konfigurasi Firebase Live di file .env.local.'
+      )
+    }
 
-        let name = user.displayName || options?.customName || 'Siswa Google'
-        let email = user.email || ''
-        let role: 'student' | 'teacher' | 'admin' = 'student'
-        let classCode = options?.classCode || 'KIM-X-FASE-E'
-        let schoolName = options?.schoolName || 'SMA Negeri 1 Jakarta'
+    this.isProcessingGooglePopup = true
+    try {
+      const cred = await signInWithPopup(auth, googleProvider)
+      const fbUser = cred.user
 
-        // Muat / simpan pengguna ke Cloud Firestore
-        if (db) {
-          try {
-            const userSnap = await getDoc(doc(db, 'users', user.uid))
-            if (userSnap.exists()) {
-              const data = userSnap.data() || {}
-              if (data.name) name = data.name
-              if (data.role) role = data.role
-              if (data.classCode) classCode = data.classCode
-              if (data.schoolName) schoolName = data.schoolName
-            } else {
-              await setDoc(doc(db, 'users', user.uid), {
-                id: user.uid,
-                name,
-                email,
-                role,
-                classCode,
-                schoolName,
-                createdAt: serverTimestamp(),
-                lastLoginAt: serverTimestamp(),
-                provider: 'google',
-              }, { merge: true })
+      let name = fbUser.displayName || options?.customName || fbUser.email?.split('@')[0] || 'Pengguna Google'
+      const email = fbUser.email || ''
+      let role: 'student' | 'teacher' | 'admin' = 'student'
+      let classCode = ''
+      let className: string | undefined = undefined
+      let teacherId: string | undefined = undefined
+      let schoolName = options?.schoolName || 'SMA Negeri 1 Jakarta'
+      let hasProfileDoc = false
+
+      if (db) {
+        try {
+          const userSnap = await getDoc(doc(db, 'users', fbUser.uid))
+          if (userSnap.exists()) {
+            const data = userSnap.data() || {}
+            if (data.role) {
+              hasProfileDoc = true
+              role = data.role
             }
-          } catch (dbErr) {
-            console.warn('[Firebase] Gagal sinkron Firestore pengguna Google:', dbErr)
+            if (data.name) name = data.name
+            if (data.classCode) classCode = data.classCode
+            if (data.className) className = data.className
+            if (data.teacherId) teacherId = data.teacherId
+            if (data.schoolName) schoolName = data.schoolName
           }
+        } catch (dbErr) {
+          console.warn('[Firebase] Gagal membaca profil pengguna Google dari Firestore:', dbErr)
+        }
+      }
+
+      // Pengguna baru Google: jika role/kelas belum dipilih, minta lengkapi profil kelas terlebih dahulu
+      if (!hasProfileDoc) {
+        if (options?.role) {
+          const completion = await this.completeGoogleRegistration({
+            name,
+            role: options.role,
+            classCode: options.classCode,
+            className: options.className,
+            schoolName,
+            rememberDevice: options.rememberDevice,
+          })
+          if (!completion.success || !completion.user) {
+            throw new Error(completion.error || 'Gagal melengkapi pendaftaran akun Google.')
+          }
+          return { status: 'authenticated', user: completion.user }
         }
 
-        const sessionDays = options?.rememberDevice !== false ? 30 : 1
-        const token = await user.getIdToken().catch(() => `fb_jwt_${Date.now()}`)
-        const session: StoredSession = {
-          userId: user.uid,
+        this.pendingGoogleUser = {
+          uid: fbUser.uid,
           name,
           email,
-          role,
-          classCode,
-          schoolName,
-          token,
-          expiresAt: new Date(Date.now() + sessionDays * 24 * 3600 * 1000).toISOString(),
-          rememberDevice: options?.rememberDevice !== false,
         }
-
-        this.currentSession = session
-        if (typeof window !== 'undefined') {
-          window.localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(session))
+        return {
+          status: 'needs_onboarding',
+          pendingUser: this.pendingGoogleUser,
         }
-
-        this.notifyListeners()
-        return this.getAccess()
-      } catch (err: any) {
-        throw new Error(mapFirebaseAuthError(err))
       }
-    }
 
-    // 2. FALLBACK LOKAL / DEMO JIKA FIREBASE BELUM DIISI DI .env.local
-    await new Promise((resolve) => setTimeout(resolve, 450))
+      // Pengguna lama Google yang sudah memiliki profil di Firestore
+      if (role === 'teacher' && (!classCode || LEGACY_DEMO_CLASS_CODES.has(classCode.toUpperCase()))) {
+        classCode = await this.generateUniqueClassCode(name)
+        className = className || `Kelas ${name}`
+        teacherId = fbUser.uid
+        if (db) {
+          try {
+            await setDoc(
+              doc(db, 'users', fbUser.uid),
+              { classCode, className, teacherId, lastLoginAt: serverTimestamp() },
+              { merge: true }
+            )
+            await setDoc(
+              doc(db, 'classes', classCode),
+              {
+                classCode,
+                className,
+                teacherId: fbUser.uid,
+                teacherName: name,
+                createdAt: serverTimestamp(),
+              },
+              { merge: true }
+            )
+          } catch {
+            // ignore
+          }
+        }
+      } else if (!classCode) {
+        classCode = GENERAL_CLASS_CODE
+        className = className || GENERAL_CLASS_NAME
+      }
 
-    const randomSuffix = Math.random().toString(36).substring(2, 6).toUpperCase()
-    const name = options?.customName || 'Budi Santoso'
-    const email =
-      options?.email ||
-      `${name.toLowerCase().replace(/\s+/g, '.')}.${randomSuffix.toLowerCase()}@gmail.com`
-    const classCode = options?.classCode || 'KIM-X-FASE-E'
-    const schoolName = options?.schoolName || 'SMA Negeri 1 Jakarta'
-    const role = options?.role || 'student'
+      if (db) {
+        try {
+          await setDoc(doc(db, 'users', fbUser.uid), { lastLoginAt: serverTimestamp() }, { merge: true })
+        } catch {
+          // ignore
+        }
+      }
 
-    const users = this.getRegisteredUsers()
-    let user = users.find((u) => u.email.toLowerCase() === email.toLowerCase())
-    if (!user) {
-      user = {
-        id: `usr_google_${Date.now().toString(36)}_${randomSuffix}`,
+      this.pendingGoogleUser = null
+      const sessionDays = options?.rememberDevice !== false ? 30 : 1
+      const token = await fbUser.getIdToken().catch(() => `fb_jwt_${Date.now()}`)
+      const session: StoredSession = {
+        userId: fbUser.uid,
         name,
         email,
-        password: `g_oauth_${randomSuffix}`,
-        passwordHash: `g_oauth_${randomSuffix}`,
         role,
         classCode,
+        className,
+        teacherId,
         schoolName,
-        createdAt: new Date().toISOString(),
-        provider: 'google',
+        token,
+        expiresAt: new Date(Date.now() + sessionDays * 24 * 3600 * 1000).toISOString(),
+        rememberDevice: options?.rememberDevice !== false,
       }
-      users.push(user)
-      this.saveRegisteredUsers(users)
-    } else if (options?.role && user.role !== options.role) {
-      user.role = options.role
-      this.saveRegisteredUsers(users)
+
+      this.currentSession = session
+      if (typeof window !== 'undefined') {
+        try {
+          window.localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(session))
+        } catch {
+          // ignore
+        }
+      }
+
+      this.notifyListeners()
+      return { status: 'authenticated', user: this.getAccess() }
+    } catch (err: any) {
+      if (err?.code) {
+        throw new Error(mapFirebaseAuthError(err))
+      }
+      throw err instanceof Error ? err : new Error(mapFirebaseAuthError(err))
+    } finally {
+      this.isProcessingGooglePopup = false
+    }
+  }
+
+  /**
+   * Menyelesaikan pendaftaran pengguna Google baru setelah memilih peran & kode kelas
+   */
+  public async completeGoogleRegistration(params: {
+    name?: string
+    role: 'student' | 'teacher'
+    classCode?: string
+    className?: string
+    schoolName?: string
+    rememberDevice?: boolean
+  }): Promise<{ success: boolean; error?: string; user?: UserAccess }> {
+    if (!isFirebaseConfigured() || !auth || !auth.currentUser) {
+      return { success: false, error: 'Sesi Google Firebase tidak ditemukan. Silakan masuk ulang.' }
     }
 
-    const sessionDays = options?.rememberDevice !== false ? 30 : 1
+    const fbUser = auth.currentUser
+    const rawName = params.name?.trim() || fbUser.displayName || fbUser.email?.split('@')[0] || 'Pengguna Google'
+    const formattedName = rawName
+      .split(/\s+/)
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+      .join(' ')
+    const email = fbUser.email || this.pendingGoogleUser?.email || ''
+    const schoolName = params.schoolName?.trim() || 'SMA Negeri 1 Jakarta'
+
+    let effectiveClassCode = ''
+    let effectiveClassName = ''
+    let effectiveTeacherId = ''
+
+    if (params.role === 'teacher') {
+      const inputClassName = params.className?.trim()
+      effectiveClassName = inputClassName
+        ? (inputClassName.toLowerCase().includes(formattedName.toLowerCase())
+            ? inputClassName
+            : `Kelas ${formattedName} (${inputClassName})`)
+        : `Kelas ${formattedName}`
+      effectiveClassCode = await this.generateUniqueClassCode(formattedName, inputClassName)
+      effectiveTeacherId = fbUser.uid
+    } else {
+      const rawStudentCode = (params.classCode || '').trim().toUpperCase()
+      if (!rawStudentCode) {
+        return {
+          success: false,
+          error: `Kode Kelas wajib diisi. Masukkan kode dari guru Anda, atau gunakan "${GENERAL_CLASS_CODE}" untuk Kelas Umum.`,
+        }
+      }
+      const validation = await this.validateClassCode(rawStudentCode)
+      if (!validation.valid) {
+        return {
+          success: false,
+          error: validation.error || `Kode Kelas "${rawStudentCode}" tidak terdaftar.`,
+        }
+      }
+      effectiveClassCode = validation.classCode || rawStudentCode
+      effectiveClassName = validation.className || (validation.isGeneral ? GENERAL_CLASS_NAME : 'Kelas Kimia')
+      effectiveTeacherId = validation.teacherId || ''
+    }
+
+    if (db) {
+      try {
+        await setDoc(
+          doc(db, 'users', fbUser.uid),
+          {
+            id: fbUser.uid,
+            name: formattedName,
+            email,
+            role: params.role,
+            classCode: effectiveClassCode,
+            className: effectiveClassName,
+            teacherId: effectiveTeacherId,
+            schoolName,
+            createdAt: serverTimestamp(),
+            lastLoginAt: serverTimestamp(),
+            provider: 'google',
+          },
+          { merge: true }
+        )
+
+        if (params.role === 'teacher') {
+          await setDoc(
+            doc(db, 'classes', effectiveClassCode),
+            {
+              classCode: effectiveClassCode,
+              className: effectiveClassName,
+              teacherId: fbUser.uid,
+              teacherName: formattedName,
+              createdAt: serverTimestamp(),
+            },
+            { merge: true }
+          )
+        }
+      } catch (dbErr) {
+        console.warn('[Firebase] Gagal menyimpan profil Google baru ke Firestore:', dbErr)
+      }
+    }
+
+    if (params.role === 'teacher') {
+      const localClasses = this.getRegisteredClasses()
+      if (!localClasses.some((c) => c.classCode === effectiveClassCode)) {
+        localClasses.push({
+          classCode: effectiveClassCode,
+          className: effectiveClassName,
+          teacherId: fbUser.uid,
+          teacherName: formattedName,
+          createdAt: new Date().toISOString(),
+        })
+        this.saveRegisteredClasses(localClasses)
+      }
+    }
+
+    this.pendingGoogleUser = null
+    const sessionDays = params.rememberDevice !== false ? 30 : 1
+    const token = await fbUser.getIdToken().catch(() => `fb_jwt_${Date.now()}`)
     const session: StoredSession = {
-      userId: user.id,
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      classCode: user.classCode || classCode,
-      schoolName: user.schoolName || schoolName,
-      token: `jwt_google_secure_${Date.now()}_${randomSuffix}`,
+      userId: fbUser.uid,
+      name: formattedName,
+      email,
+      role: params.role,
+      classCode: effectiveClassCode,
+      className: effectiveClassName,
+      teacherId: effectiveTeacherId,
+      schoolName,
+      token,
       expiresAt: new Date(Date.now() + sessionDays * 24 * 3600 * 1000).toISOString(),
-      rememberDevice: options?.rememberDevice !== false,
+      rememberDevice: params.rememberDevice !== false,
     }
 
     this.currentSession = session
@@ -1627,7 +1698,7 @@ class AuthService {
     }
 
     this.notifyListeners()
-    return this.getAccess()
+    return { success: true, user: this.getAccess() }
   }
 
   /**

@@ -849,7 +849,7 @@ export function QuizWorkspace({ onBackToHome, embedded = false, onOpenGoogleLogi
           ? userAccess.name
           : (userAccess.alias || 'Peserta Didik (Tamu)')
         const studentClass = userAccess.isAuthenticated
-          ? (userAccess.classCode || 'KIM-X-FASE-E')
+          ? (userAccess.classCode || 'UMUM-01')
           : 'Kelas X - Fase E Kimia SMA'
 
         const currentDateFormatted = new Date(session.completedAt || 0).toLocaleDateString('id-ID', {

@@ -10,7 +10,7 @@
  * Terhubung ke localStorage dan Firebase Cloud Firestore untuk sinkronisasi ke Mode Guru.
  */
 
-import { authService } from '../lib/authService'
+import { authService, GENERAL_CLASS_CODE } from '../lib/authService'
 import { db, isFirebaseConfigured } from '../lib/firebase'
 import { doc, setDoc, getDocs, collection, serverTimestamp, onSnapshot } from 'firebase/firestore'
 import { ATOM_MODELS } from '../data/atomModels'
@@ -106,86 +106,15 @@ type ProgressListener = (progress: StudentProgressSummary) => void
 
 const CLASS_REGISTRY_KEY = 'atomlab_class_students_progress'
 
-// Data bawaan kelas untuk referensi awal pemantauan guru
-const DEFAULT_CLASS_STUDENTS: StudentProgressSummary[] = [
-  {
-    userId: 'usr_demo_student_01',
-    name: 'Budi Santoso',
-    email: 'siswa@atomlab.sch.id',
-    alias: 'Budi Santoso (KIM-X-FASE-E)',
-    classCode: 'KIM-X-FASE-E',
-    totalXP: 450,
-    completedStages: [
-      'democritus_stage_1', 'democritus_stage_2', 'democritus_stage_3', 'democritus_stage_4',
-      'dalton_stage_1', 'dalton_stage_2', 'dalton_stage_3', 'dalton_stage_4',
-      'thomson_stage_1', 'thomson_stage_2', 'thomson_stage_3', 'thomson_stage_4',
-      'rutherford_stage_1', 'rutherford_stage_2', 'rutherford_stage_3', 'rutherford_stage_4',
-      'bohr_stage_1', 'bohr_stage_2'
-    ],
-    completedModelsCount: 4,
-    lastCompletedAt: '2026-01-15T09:30:00.000Z',
-    quizScore: 88,
-    quizAttemptId: 'ATT-2026-BUDI',
-    quizCompletedAt: '2026-01-15T10:15:00.000Z',
-    quizStatus: 'terkirim'
-  },
-  {
-    userId: 'usr_mock_siti',
-    name: 'Siti Rahmawati',
-    email: 'siti.rahma@sekolah.sch.id',
-    alias: 'Siti Rahmawati (KIM-X-FASE-E)',
-    classCode: 'KIM-X-FASE-E',
-    totalXP: 600,
-    completedStages: [
-      'democritus_stage_1', 'democritus_stage_2', 'democritus_stage_3', 'democritus_stage_4',
-      'dalton_stage_1', 'dalton_stage_2', 'dalton_stage_3', 'dalton_stage_4',
-      'thomson_stage_1', 'thomson_stage_2', 'thomson_stage_3', 'thomson_stage_4',
-      'rutherford_stage_1', 'rutherford_stage_2', 'rutherford_stage_3', 'rutherford_stage_4',
-      'bohr_stage_1', 'bohr_stage_2', 'bohr_stage_3', 'bohr_stage_4',
-      'quantum_stage_1', 'quantum_stage_2', 'quantum_stage_3', 'quantum_stage_4'
-    ],
-    completedModelsCount: 6,
-    lastCompletedAt: '2026-01-16T11:45:00.000Z',
-    quizScore: 96,
-    quizAttemptId: 'ATT-2026-SITI',
-    quizCompletedAt: '2026-01-16T12:30:00.000Z',
-    quizStatus: 'terkirim'
-  },
-  {
-    userId: 'usr_mock_ahmad',
-    name: 'Ahmad Fauzi',
-    email: 'ahmad.fauzi@sekolah.sch.id',
-    alias: 'Ahmad Fauzi (KIM-X-FASE-E)',
-    classCode: 'KIM-X-FASE-E',
-    totalXP: 270,
-    completedStages: [
-      'democritus_stage_1', 'democritus_stage_2', 'democritus_stage_3', 'democritus_stage_4',
-      'dalton_stage_1', 'dalton_stage_2', 'dalton_stage_3', 'dalton_stage_4',
-      'thomson_stage_1', 'thomson_stage_2', 'thomson_stage_3'
-    ],
-    completedModelsCount: 2,
-    lastCompletedAt: '2026-01-16T08:20:00.000Z',
-    quizScore: 72,
-    quizAttemptId: 'ATT-2026-AHMAD',
-    quizCompletedAt: '2026-01-16T09:00:00.000Z',
-    quizStatus: 'terkirim'
-  },
-  {
-    userId: 'usr_mock_dewi',
-    name: 'Dewi Anggraini',
-    email: 'dewi.ang@sekolah.sch.id',
-    alias: 'Dewi Anggraini (KIM-X-FASE-E)',
-    classCode: 'KIM-X-FASE-E',
-    totalXP: 100,
-    completedStages: [
-      'democritus_stage_1', 'democritus_stage_2', 'democritus_stage_3', 'democritus_stage_4'
-    ],
-    completedModelsCount: 1,
-    lastCompletedAt: '2026-01-14T14:10:00.000Z',
-    quizScore: null,
-    quizStatus: 'belum kuis'
-  }
-]
+const LEGACY_DEMO_STUDENT_IDS = new Set([
+  'usr_demo_student_01',
+  'usr_mock_siti',
+  'usr_mock_ahmad',
+  'usr_mock_dewi',
+  'usr_siswa_01',
+])
+
+const DEFAULT_CLASS_STUDENTS: StudentProgressSummary[] = []
 
 class LearningProgressService {
   private listeners: Set<ProgressListener> = new Set()
@@ -246,7 +175,7 @@ class LearningProgressService {
       name: userAccess.name,
       email: userAccess.email,
       alias: userAccess.alias,
-      classCode: userAccess.classCode || 'KIM-X-FASE-E',
+      classCode: userAccess.classCode || GENERAL_CLASS_CODE,
       className: userAccess.className,
       teacherId: userAccess.teacherId,
       totalXP: 0,
@@ -269,7 +198,7 @@ class LearningProgressService {
           parsed.completedModelsCount = this.countCompletedModels(parsed.completedStages)
           parsed.name = userAccess.name
           parsed.alias = userAccess.alias
-          parsed.classCode = userAccess.classCode || 'KIM-X-FASE-E'
+          parsed.classCode = userAccess.classCode || GENERAL_CLASS_CODE
           parsed.className = userAccess.className || parsed.className
           parsed.teacherId = userAccess.teacherId || parsed.teacherId
           return parsed
@@ -453,7 +382,10 @@ class LearningProgressService {
         if (raw) {
           const parsed = JSON.parse(raw)
           if (Array.isArray(parsed) && parsed.length > 0) {
-            list = parsed
+            list = parsed.filter((s: StudentProgressSummary) => !LEGACY_DEMO_STUDENT_IDS.has(s.userId))
+            if (list.length !== parsed.length) {
+              window.localStorage.setItem(CLASS_REGISTRY_KEY, JSON.stringify(list))
+            }
           }
         }
       } catch {
@@ -461,23 +393,8 @@ class LearningProgressService {
       }
     }
 
-    // Gabungkan dengan default siswa jika registri masih sedikit
-    if (list.length === 0) {
+    if (list.length === 0 && DEFAULT_CLASS_STUDENTS.length > 0) {
       list = [...DEFAULT_CLASS_STUDENTS]
-      if (typeof window !== 'undefined') {
-        try {
-          window.localStorage.setItem(CLASS_REGISTRY_KEY, JSON.stringify(list))
-        } catch {
-          // ignore
-        }
-      }
-    } else {
-      // Pastikan demo siswa tetap ada untuk kelengkapan tampilan tabel kelas
-      for (const def of DEFAULT_CLASS_STUDENTS) {
-        if (!list.some((s) => s.userId === def.userId)) {
-          list.push(def)
-        }
-      }
     }
 
     // Pastikan siswa aktif saat ini selalu ada di daftar teratas
@@ -567,7 +484,7 @@ class LearningProgressService {
             name: data.name || data.alias || 'Siswa',
             email: data.email || undefined,
             alias: data.alias || data.name || 'Siswa',
-            classCode: data.classCode || 'KIM-X-FASE-E',
+            classCode: data.classCode || GENERAL_CLASS_CODE,
             className: data.className || undefined,
             teacherId: data.teacherId || undefined,
             totalXP,
@@ -609,7 +526,7 @@ class LearningProgressService {
               name: udata.name || 'Siswa',
               email: udata.email || undefined,
               alias: udata.name || 'Siswa',
-              classCode: udata.classCode || 'KIM-X-FASE-E',
+              classCode: udata.classCode || GENERAL_CLASS_CODE,
               className: udata.className || undefined,
               teacherId: udata.teacherId || undefined,
               totalXP: 0,

@@ -671,7 +671,7 @@ export function TeacherMonitoringModal({ isOpen, onClose }: TeacherMonitoringMod
                               {student.email || <span className="text-slate-400 italic">Mode Tamu</span>}
                             </span>
                             <span className="text-[9px] font-bold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200">
-                              {student.classCode || 'KIM-X-FASE-E'}
+                              {student.classCode || GENERAL_CLASS_CODE}
                             </span>
                           </div>
                         </td>

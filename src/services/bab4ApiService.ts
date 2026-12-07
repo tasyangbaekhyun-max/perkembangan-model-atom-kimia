@@ -46,7 +46,7 @@ export class Bab4ApiService {
         name: req.email.split('@')[0] || 'Siswa Kimia',
         email: req.email,
         role: 'student',
-        classCode: req.classCode || 'KIM-X-FASE-E',
+        classCode: req.classCode || 'UMUM-01',
         createdAt: new Date().toISOString(),
         lastLoginAt: new Date().toISOString(),
       },

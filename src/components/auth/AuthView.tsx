@@ -12,7 +12,7 @@ import {
   Volume2,
   VolumeX
 } from 'lucide-react'
-import { authService, type UserAccess, isFirebaseConfigured, firebaseConfig } from '../../lib'
+import { authService, type UserAccess, type PendingGoogleUser, isFirebaseConfigured, firebaseConfig } from '../../lib'
 import { GENERAL_CLASS_CODE } from '../../lib/authService'
 import { soundService } from '../../services/soundService'
 
@@ -63,12 +63,19 @@ export function AuthView({ onSuccessLogin, onContinueAsGuest }: AuthViewProps) {
   const [confirmNewPassword, setConfirmNewPassword] = useState('')
   const [showNewPassword, setShowNewPassword] = useState(false)
 
-  // Google Modal State
-  const [showGoogleModal, setShowGoogleModal] = useState(false)
-  const [googleNameInput, setGoogleNameInput] = useState('Budi Santoso')
-  const [googleEmailInput, setGoogleEmailInput] = useState('budi.santoso@gmail.com')
-  const [googleClassInput, setGoogleClassInput] = useState('KIM-X-FASE-E')
-  const [googleRole, setGoogleRole] = useState<'student' | 'teacher'>('student')
+  // Google Onboarding State (untuk pengguna baru yang masuk via Firebase Google Auth)
+  const [pendingGoogleUser, setPendingGoogleUser] = useState<PendingGoogleUser | null>(() =>
+    authService.getPendingGoogleUser()
+  )
+  const [googleOnboardName, setGoogleOnboardName] = useState<string>(
+    () => authService.getPendingGoogleUser()?.name || ''
+  )
+  const [googleOnboardRole, setGoogleOnboardRole] = useState<'student' | 'teacher'>('student')
+  const [googleOnboardClassCode, setGoogleOnboardClassCode] = useState(GENERAL_CLASS_CODE)
+  const [googleOnboardTeacherClassName, setGoogleOnboardTeacherClassName] = useState('')
+  const [googleOnboardPasskey, setGoogleOnboardPasskey] = useState('')
+  const [showGoogleOnboardPasskey, setShowGoogleOnboardPasskey] = useState(false)
+  const [googleOnboardError, setGoogleOnboardError] = useState<string | null>(null)
 
   const resetMessages = () => {
     setErrorMessage(null)
@@ -286,45 +293,93 @@ export function AuthView({ onSuccessLogin, onContinueAsGuest }: AuthViewProps) {
     }
   }
 
-  // 5. GOOGLE AUTH HANDLER
+  // 5. GOOGLE AUTH HANDLER (Firebase Live Auth tanpa akun demo)
   const handleGoogleAuth = async () => {
     resetMessages()
-    if (isFirebaseConfigured()) {
-      setIsLoading(true)
-      try {
-        const access = await authService.loginWithGoogle()
-        onSuccessLogin(access)
-      } catch (err: any) {
-        setErrorMessage(err?.message || 'Gagal masuk dengan akun Google.')
-      } finally {
-        setIsLoading(false)
-      }
-    } else {
-      setShowGoogleModal(true)
-    }
-  }
-
-  const handleGoogleSubmit = async () => {
-    if (googleRole === 'student' && !googleClassInput.trim()) {
-      setErrorMessage('Kode Kelas wajib diisi untuk siswa agar masuk sesuai kelas masing-masing.')
+    if (!isFirebaseConfigured()) {
+      setErrorMessage(
+        'Login dengan Google belum aktif karena kredensial Firebase di file .env.local belum diisi. Silakan daftar/masuk menggunakan Email & Kata Sandi atau lanjutkan melalui Mode Tamu.'
+      )
       return
     }
+
     setIsLoading(true)
-    setShowGoogleModal(false)
     try {
-      const access = await authService.loginWithGoogle({
-        customName: googleNameInput.trim() || (googleRole === 'teacher' ? 'Dr. Guru Kimia' : 'Siswa Kimia'),
-        email: googleEmailInput.trim() || undefined,
-        classCode: googleClassInput.trim().toUpperCase() || 'KIM-X-FASE-E',
-        role: googleRole,
-        rememberDevice,
-      })
-      onSuccessLogin(access)
+      const res = await authService.loginWithGoogle()
+      if (res.status === 'authenticated') {
+        onSuccessLogin(res.user)
+      } else {
+        setPendingGoogleUser(res.pendingUser)
+        setGoogleOnboardName(res.pendingUser.name)
+        setGoogleOnboardRole(mode === 'register' ? role : 'student')
+        setGoogleOnboardClassCode(GENERAL_CLASS_CODE)
+        setGoogleOnboardTeacherClassName('')
+        setGoogleOnboardPasskey('')
+        setGoogleOnboardError(null)
+      }
     } catch (err: any) {
       setErrorMessage(err?.message || 'Gagal masuk dengan akun Google.')
     } finally {
       setIsLoading(false)
     }
+  }
+
+  const handleCompleteGoogleOnboarding = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setGoogleOnboardError(null)
+
+    if (googleOnboardRole === 'student' && !googleOnboardClassCode.trim()) {
+      setGoogleOnboardError(
+        `Kode Kelas wajib diisi. Gunakan kode dari guru Anda atau "${GENERAL_CLASS_CODE}" untuk Kelas Umum.`
+      )
+      return
+    }
+
+    if (googleOnboardRole === 'teacher') {
+      if (!googleOnboardTeacherClassName.trim()) {
+        setGoogleOnboardError('Nama Kelas / Rombel wajib diisi untuk mendaftar sebagai Guru.')
+        return
+      }
+      const trimmedPasskey = googleOnboardPasskey.trim()
+      if (!trimmedPasskey) {
+        setGoogleOnboardError('Sandi Verifikasi Guru wajib diisi. Cek sandi resmi di Buku Panduan Guru.')
+        return
+      }
+      if (trimmedPasskey !== '1945IndonesiaMerdeka') {
+        setGoogleOnboardError(
+          'Akses Ditolak: Sandi Verifikasi Guru salah! Jika Anda seorang murid, silakan pilih daftar sebagai Murid saja.'
+        )
+        return
+      }
+    }
+
+    setIsLoading(true)
+    try {
+      const res = await authService.completeGoogleRegistration({
+        name: googleOnboardName.trim() || pendingGoogleUser?.name,
+        role: googleOnboardRole,
+        classCode: googleOnboardRole === 'student' ? googleOnboardClassCode.trim().toUpperCase() : undefined,
+        className: googleOnboardRole === 'teacher' ? googleOnboardTeacherClassName.trim() : undefined,
+        rememberDevice,
+      })
+
+      if (res.success && res.user) {
+        setPendingGoogleUser(null)
+        onSuccessLogin(res.user)
+      } else {
+        setGoogleOnboardError(res.error || 'Gagal menyimpan profil Google.')
+      }
+    } catch (err: any) {
+      setGoogleOnboardError(err?.message || 'Terjadi kesalahan saat menyimpan data kelas.')
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  const handleCancelGoogleOnboarding = async () => {
+    setPendingGoogleUser(null)
+    setGoogleOnboardError(null)
+    await authService.cancelGoogleOnboarding()
   }
 
   return (
@@ -483,7 +538,7 @@ export function AuthView({ onSuccessLogin, onContinueAsGuest }: AuthViewProps) {
               ) : (
                 <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-700 text-[11px] font-semibold">
                   <span className="w-2 h-2 rounded-full bg-amber-400" />
-                  <span>Mode Demo Lokal (Isi .env.local untuk Live Firebase)</span>
+                  <span>Penyimpanan Lokal Offline (Isi .env.local untuk Live Firebase)</span>
                 </div>
               )}
             </div>
@@ -1121,7 +1176,11 @@ export function AuthView({ onSuccessLogin, onContinueAsGuest }: AuthViewProps) {
                   type="button"
                   onClick={handleGoogleAuth}
                   className="w-full py-3 px-4 rounded-xl border border-slate-300 hover:bg-slate-50 hover:border-slate-400 flex items-center justify-center gap-3 transition cursor-pointer group shadow-2xs font-bold text-xs text-slate-700 bg-white"
-                  title={isFirebaseConfigured() ? 'Masuk dengan Google (Firebase)' : 'Masuk dengan Google (Akun Demo)'}
+                  title={
+                    isFirebaseConfigured()
+                      ? 'Masuk dengan Google (Firebase)'
+                      : 'Login Google membutuhkan konfigurasi Firebase Live di .env.local'
+                  }
                 >
                   <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24">
                     <path
@@ -1179,15 +1238,17 @@ export function AuthView({ onSuccessLogin, onContinueAsGuest }: AuthViewProps) {
       </div>
 
       {/* ============================================================== */}
-      {/* GOOGLE SIGN-IN MODAL POPUP                                     */}
+      {/* MODAL LENGKAPI PROFIL KELAS (AKUN GOOGLE FIREBASE BARU)        */}
       {/* ============================================================== */}
-      {showGoogleModal && (
+      {pendingGoogleUser && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 flex flex-col gap-5">
-            
+          <form
+            onSubmit={handleCompleteGoogleOnboarding}
+            className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 flex flex-col gap-4 max-h-[90vh] overflow-y-auto"
+          >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center">
+                <div className="w-9 h-9 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center shrink-0">
                   <svg className="w-5 h-5" viewBox="0 0 24 24">
                     <path
                       fill="#4285F4"
@@ -1208,138 +1269,157 @@ export function AuthView({ onSuccessLogin, onContinueAsGuest }: AuthViewProps) {
                   </svg>
                 </div>
                 <div>
-                  <h3 className="font-black text-slate-900 text-base">Masuk dengan Akun Google</h3>
-                  <p className="text-[11px] text-slate-500 font-medium">Autentikasi resmi untuk platform pendidikan</p>
+                  <h3 className="font-black text-slate-900 text-base">Lengkapi Profil Kelas</h3>
+                  <p className="text-[11px] text-slate-500 font-medium truncate max-w-[240px]">
+                    {pendingGoogleUser.email || pendingGoogleUser.name}
+                  </p>
                 </div>
               </div>
 
               <button
                 type="button"
-                onClick={() => setShowGoogleModal(false)}
+                onClick={handleCancelGoogleOnboarding}
                 className="w-8 h-8 rounded-xl hover:bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer"
+                title="Batalkan masuk Google"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            {/* Quick account chooser cards */}
-            <div className="flex flex-col gap-2">
-              <span className="text-[11px] font-bold text-slate-500">Pilih Akun yang Tersedia di Perangkat:</span>
-              
-              <button
-                type="button"
-                onClick={() => {
-                  setGoogleNameInput('Budi Santoso')
-                  setGoogleEmailInput('budi.santoso@gmail.com')
-                  setGoogleClassInput('KIM-X-FASE-E')
-                  setGoogleRole('student')
-                }}
-                className={`p-3 rounded-2xl border text-left flex items-center justify-between cursor-pointer transition ${
-                  googleEmailInput === 'budi.santoso@gmail.com'
-                    ? 'border-blue-500 bg-blue-50/60 ring-2 ring-blue-100'
-                    : 'border-slate-200 hover:bg-slate-50'
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-full bg-blue-600 text-white font-bold text-xs flex items-center justify-center">
-                    BS
-                  </div>
-                  <div>
-                    <div className="font-bold text-xs text-slate-800">Budi Santoso</div>
-                    <div className="text-[10px] text-slate-500">budi.santoso@gmail.com</div>
-                  </div>
-                </div>
-                <span className="text-[10px] font-bold text-blue-700 bg-blue-100 px-2 py-0.5 rounded-md">
-                  Siswa
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setGoogleNameInput('Dra. Siti Nurhaliza')
-                  setGoogleEmailInput('siti.nurhaliza.guru@gmail.com')
-                  setGoogleClassInput('GURU-KIMIA-X')
-                  setGoogleRole('teacher')
-                }}
-                className={`p-3 rounded-2xl border text-left flex items-center justify-between cursor-pointer transition ${
-                  googleEmailInput === 'siti.nurhaliza.guru@gmail.com'
-                    ? 'border-blue-500 bg-blue-50/60 ring-2 ring-blue-100'
-                    : 'border-slate-200 hover:bg-slate-50'
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-full bg-indigo-600 text-white font-bold text-xs flex items-center justify-center">
-                    SN
-                  </div>
-                  <div>
-                    <div className="font-bold text-xs text-slate-800">Dra. Siti Nurhaliza</div>
-                    <div className="text-[10px] text-slate-500">siti.nurhaliza.guru@gmail.com</div>
-                  </div>
-                </div>
-                <span className="text-[10px] font-bold text-indigo-700 bg-indigo-100 px-2 py-0.5 rounded-md">
-                  Guru
-                </span>
-              </button>
-            </div>
-
-            {/* Custom inputs */}
-            <div className="flex flex-col gap-2.5 pt-2 border-t border-slate-100 text-xs">
-              <div>
-                <label className="font-bold text-slate-700 text-[11px]">Nama Pengguna:</label>
-                <input
-                  type="text"
-                  value={googleNameInput}
-                  onChange={(e) => setGoogleNameInput(e.target.value)}
-                  className="w-full mt-1 px-3 py-2 rounded-xl border border-slate-300 font-medium text-slate-800 focus:outline-blue-500 text-xs"
-                />
+            {googleOnboardError && (
+              <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
+                <span className="leading-relaxed">{googleOnboardError}</span>
               </div>
+            )}
 
-              <div>
-                <label className="font-bold text-slate-700 text-[11px]">Email Akun Google:</label>
-                <input
-                  type="email"
-                  value={googleEmailInput}
-                  onChange={(e) => setGoogleEmailInput(e.target.value)}
-                  className="w-full mt-1 px-3 py-2 rounded-xl border border-slate-300 font-medium text-slate-800 focus:outline-blue-500 text-xs"
-                />
-              </div>
-
-              <div>
-                <label className="font-bold text-slate-700 text-[11px] flex items-center justify-between">
-                  <span>Kode Kelas Kimia:</span>
-                  {googleRole === 'student' && (
-                    <span className="text-[10px] text-rose-600 font-bold">*Wajib Siswa</span>
-                  )}
-                </label>
-                <input
-                  type="text"
-                  value={googleClassInput}
-                  onChange={(e) => setGoogleClassInput(e.target.value.toUpperCase())}
-                  placeholder="Contoh: KIM-X-FASE-E"
-                  className="w-full mt-1 px-3 py-2 rounded-xl border border-slate-300 font-mono font-bold text-slate-800 uppercase focus:outline-blue-500 text-xs"
-                />
+            {/* Pilihan Peran */}
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-bold text-slate-700">Daftar Sebagai:</label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGoogleOnboardRole('student')
+                    setGoogleOnboardError(null)
+                  }}
+                  className={`py-2.5 px-3 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                    googleOnboardRole === 'student'
+                      ? 'bg-rose-50 border-rose-500 text-rose-700 ring-2 ring-rose-100'
+                      : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-600'
+                  }`}
+                >
+                  👤 Siswa
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGoogleOnboardRole('teacher')
+                    setGoogleOnboardError(null)
+                  }}
+                  className={`py-2.5 px-3 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                    googleOnboardRole === 'teacher'
+                      ? 'bg-amber-50 border-amber-500 text-amber-900 ring-2 ring-amber-100'
+                      : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-600'
+                  }`}
+                >
+                  🎓 Guru
+                </button>
               </div>
             </div>
+
+            {/* Nama Lengkap */}
+            <div className="space-y-1">
+              <label className="text-[11px] font-bold text-slate-700">
+                {googleOnboardRole === 'teacher' ? 'Nama Guru & Gelar:' : 'Nama Lengkap Siswa:'}
+              </label>
+              <input
+                type="text"
+                value={googleOnboardName}
+                onChange={(e) => setGoogleOnboardName(e.target.value)}
+                required
+                placeholder={googleOnboardRole === 'teacher' ? 'Contoh: Dra. Siti Rahma, M.Pd' : 'Nama lengkap Anda'}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-medium text-slate-800 text-xs focus:outline-rose-500"
+              />
+            </div>
+
+            {googleOnboardRole === 'student' ? (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="text-[11px] font-bold text-slate-700">Kode Kelas dari Guru:</label>
+                  <button
+                    type="button"
+                    onClick={() => setGoogleOnboardClassCode(GENERAL_CLASS_CODE)}
+                    className="text-[10px] text-indigo-700 hover:text-indigo-900 font-bold px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 cursor-pointer"
+                  >
+                    Pakai {GENERAL_CLASS_CODE}
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  value={googleOnboardClassCode}
+                  onChange={(e) => setGoogleOnboardClassCode(e.target.value.toUpperCase().replace(/\s+/g, ''))}
+                  placeholder={`Contoh: SITI-4829 atau ${GENERAL_CLASS_CODE}`}
+                  required
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono font-bold text-slate-800 uppercase text-xs focus:outline-rose-500"
+                />
+                <p className="text-[10px] text-slate-500 leading-relaxed">
+                  Masukkan kode unik dari guru kimia Anda, atau gunakan <strong>{GENERAL_CLASS_CODE}</strong> untuk Kelas Umum.
+                </p>
+              </div>
+            ) : (
+              <>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-amber-950">Nama Kelas / Rombel:</label>
+                  <input
+                    type="text"
+                    value={googleOnboardTeacherClassName}
+                    onChange={(e) => setGoogleOnboardTeacherClassName(e.target.value)}
+                    placeholder="Contoh: X-MIPA-1 atau Kimia Fase E"
+                    required
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-amber-300 font-medium text-slate-900 text-xs focus:outline-amber-500"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-black text-amber-950">🔐 Sandi Verifikasi Guru:</label>
+                  <div className="relative">
+                    <input
+                      type={showGoogleOnboardPasskey ? 'text' : 'password'}
+                      value={googleOnboardPasskey}
+                      onChange={(e) => setGoogleOnboardPasskey(e.target.value)}
+                      placeholder="Masukkan sandi verifikasi guru resmi"
+                      required
+                      className="w-full px-3.5 py-2.5 pr-10 rounded-xl border border-amber-300 font-medium text-slate-900 text-xs focus:outline-amber-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowGoogleOnboardPasskey(!showGoogleOnboardPasskey)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-amber-700/70 cursor-pointer"
+                    >
+                      {showGoogleOnboardPasskey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
 
             <div className="flex flex-col gap-2 pt-2">
               <button
-                type="button"
-                onClick={handleGoogleSubmit}
-                className="w-full py-3 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-black text-xs shadow-md shadow-blue-600/25 flex items-center justify-center gap-2 cursor-pointer transition"
+                type="submit"
+                disabled={isLoading}
+                className="w-full py-3 rounded-2xl bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 text-white font-black text-xs shadow-md shadow-rose-500/25 flex items-center justify-center gap-2 cursor-pointer transition disabled:opacity-60"
               >
-                <span>Lanjutkan dengan Akun Ini</span>
+                <span>{isLoading ? 'Menyimpan...' : 'Simpan & Masuk Ruang Belajar'}</span>
               </button>
               <button
                 type="button"
-                onClick={() => setShowGoogleModal(false)}
+                onClick={handleCancelGoogleOnboarding}
                 className="w-full py-2 rounded-xl text-slate-500 hover:text-slate-800 font-bold text-xs cursor-pointer"
               >
                 Batal
               </button>
             </div>
-
-          </div>
+          </form>
         </div>
       )}
 
